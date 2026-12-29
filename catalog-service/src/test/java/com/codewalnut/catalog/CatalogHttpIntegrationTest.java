@@ -70,7 +70,8 @@ class CatalogHttpIntegrationTest {
     @Test
     void enforcesMissingMalformedInvalidExpiredAndInsufficientRoleTokens() throws Exception {
         mvc.perform(get("/api/products/search"))
-            .andExpect(status().isUnauthorized());
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.detail").value("Unauthorized"));
         mvc.perform(get("/api/products/search").header("Authorization", "Bearer not-a-jwt"))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/products/search").header("Authorization", "Bearer " + token(
@@ -78,14 +79,15 @@ class CatalogHttpIntegrationTest {
                 "different-integration-secret-key-123456")))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/products/search").header("Authorization", "Bearer " + token(
-                List.of("VIEWER"), "codewalnut-catalog", Instant.now().minusSeconds(1), JWT_SECRET)))
+                List.of("VIEWER"), "codewalnut-catalog", Instant.now().minusSeconds(120), JWT_SECRET)))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/products/search").header("Authorization", "Bearer " + token(
-                List.of("VIEWER"), "unexpected-issuer", Instant.now().plusSeconds(600), JWT_SECRET)))
+                List.of("VIEWER"), "https://unexpected-issuer.example", Instant.now().plusSeconds(600), JWT_SECRET)))
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/products/search").header("Authorization", "Bearer " + token(
                 List.of(), "codewalnut-catalog", Instant.now().plusSeconds(600), JWT_SECRET)))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.detail").value("Forbidden"));
 
         mvc.perform(patch("/api/products/FIX-001/visibility")
                 .header("Authorization", "Bearer " + token(List.of("VIEWER"))))
@@ -163,7 +165,11 @@ class CatalogHttpIntegrationTest {
             .andExpect(jsonPath("$.items.length()").value(1))
             .andExpect(jsonPath("$.items[0].id").value("FIX-007"));
 
-        assertBadSearch("category", "TO");
+        mvc.perform(get("/api/products/search")
+                .header("Authorization", "Bearer " + token(List.of("VIEWER")))
+                .param("category", "TO"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Invalid category"));
         assertBadSearch("page", "-1");
         assertBadSearch("page", "1001");
         assertBadSearch("size", "0");
@@ -219,7 +225,8 @@ class CatalogHttpIntegrationTest {
                 .header("Authorization", "Bearer " + admin)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"active\":false}"))
-            .andExpect(status().isNotFound());
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.detail").value("Product not found"));
     }
 
     @Test

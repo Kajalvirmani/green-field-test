@@ -15,18 +15,18 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class LoginControllerTest {
+class LoginServiceTest {
     @Mock UserRepository users;
     @Mock PasswordEncoder passwords;
     @Mock TokenService tokens;
-    @InjectMocks LoginController controller;
+    @InjectMocks LoginService loginService;
 
     @Test
     void unknownUserReturnsGenericUnauthorized() {
         when(users.findById("nobody")).thenReturn(Optional.empty());
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-            () -> controller.login(new LoginRequest("nobody", "wrong")));
+            () -> loginService.login(new LoginRequest("nobody", "wrong")));
 
         assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
         assertEquals("Invalid username or password", exception.getReason());
@@ -39,7 +39,7 @@ class LoginControllerTest {
         when(passwords.matches("wrong", "encoded")).thenReturn(false);
 
         var exception = assertThrows(ResponseStatusException.class,
-            () -> controller.login(new LoginRequest("viewer", "wrong")));
+            () -> loginService.login(new LoginRequest("viewer", "wrong")));
 
         assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
         assertEquals("Invalid username or password", exception.getReason());
@@ -52,10 +52,23 @@ class LoginControllerTest {
         when(passwords.matches("ViewerDemo123!", "encoded")).thenReturn(true);
         when(tokens.issue(account)).thenReturn("signed-token");
 
-        var response = controller.login(
+        var response = loginService.login(
             new LoginRequest("viewer", "ViewerDemo123!"));
 
         assertEquals("signed-token", response.accessToken());
         assertEquals("VIEWER", response.role());
+    }
+
+    @Test
+    void trimsUsernameBeforeLookup() {
+        var account = new UserAccount("viewer", "encoded", "VIEWER");
+        when(users.findById("viewer")).thenReturn(Optional.of(account));
+        when(passwords.matches("ViewerDemo123!", "encoded")).thenReturn(true);
+        when(tokens.issue(account)).thenReturn("signed-token");
+
+        var response = loginService.login(
+            new LoginRequest(" viewer ", "ViewerDemo123!"));
+
+        assertEquals("signed-token", response.accessToken());
     }
 }

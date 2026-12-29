@@ -36,14 +36,17 @@ test('viewer can search, filter and paginate results against the local API', asy
   await expect(page.getByText('3 products found')).toBeVisible();
   await expect(page.getByText('Alpha Drill').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hide Alpha Drill' })).toHaveCount(0);
+
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await page.getByLabel('Name prefix').fill('');
+  await page.getByLabel('Category').selectOption('');
   await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled();
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.getByText('Alpha Driver')).toBeVisible();
-  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await expect(page.getByText(/^Page 2 of /)).toBeVisible();
 
   await page.getByLabel('Category').selectOption('OFFICE');
   await expect(page.getByText('Alpha Notebook')).toBeVisible();
-  await expect(page.getByText('Page 1 of 1')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
 });
 
 test('invalid credentials show an error and do not enter the catalog', async ({ page }) => {
@@ -74,9 +77,85 @@ test('admin can hide a product and viewer has no hide action', async ({ page, re
     await firstDrill.getByRole('button', { name: 'Hide Alpha Drill' }).click();
     await expect(page.getByText('2 products found')).toBeVisible();
     await expect(page.getByText('FIX-001')).toHaveCount(0);
+    await expect(page.getByLabel('Name prefix')).toBeFocused();
   } finally {
     await setProductActive(request, adminToken, 'FIX-001', true);
   }
+});
+
+test('empty out-of-range results keep Previous available', async ({ page }) => {
+  await page.route('**/api/auth/login', (route) =>
+    route.fulfill({ json: { accessToken: 'test-token', role: 'VIEWER' } }));
+  await page.route('**/api/products/search*', async (route) => {
+    const url = new URL(route.request().url());
+    const requestedPage = Number(url.searchParams.get('page'));
+    const items = requestedPage === 0
+      ? [{
+        id: 'PAGE-001',
+        name: 'Page fixture',
+        category: 'TOOLS',
+        priceCents: 100
+      }]
+      : [];
+    await route.fulfill({
+      json: searchResponse(items, requestedPage, 21, 2)
+    });
+  });
+
+  await page.goto('/');
+  await signIn(page);
+  await expect(page.getByText('Page fixture')).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('No products found')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect(page.getByText('Page fixture')).toBeVisible();
+});
+
+test('hiding the only item on the last page returns focus and the previous page', async ({ page }) => {
+  await page.route('**/api/auth/login', (route) =>
+    route.fulfill({ json: { accessToken: 'test-token', role: 'ADMIN' } }));
+  let hidden = false;
+  await page.route('**/api/products/search*', async (route) => {
+    const url = new URL(route.request().url());
+    const requestedPage = Number(url.searchParams.get('page'));
+    if (requestedPage === 1 && !hidden) {
+      await route.fulfill({
+        json: searchResponse([{
+          id: 'LAST-001',
+          name: 'Last page product',
+          category: 'TOOLS',
+          priceCents: 500
+        }], 1, 21, 2)
+      });
+      return;
+    }
+
+    const firstPage = Array.from({ length: 20 }, (_, index) => ({
+      id: `PAGE-${String(index + 1).padStart(3, '0')}`,
+      name: `Page product ${index + 1}`,
+      category: 'TOOLS',
+      priceCents: 100
+    }));
+    await route.fulfill({
+      json: searchResponse(firstPage, 0, hidden ? 20 : 21, hidden ? 1 : 2)
+    });
+  });
+  await page.route('**/api/products/LAST-001/visibility', async (route) => {
+    hidden = true;
+    await route.fulfill({ status: 204 });
+  });
+
+  await page.goto('/');
+  await signIn(page, 'admin', 'AdminDemo123!');
+  await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Last page product')).toBeVisible();
+  await page.getByRole('button', { name: 'Hide Last page product' }).click();
+
+  await expect(page.getByText('Page 1 of 1')).toBeVisible();
+  await expect(page.getByText('Last page product')).toHaveCount(0);
+  await expect(page.getByLabel('Name prefix')).toBeFocused();
 });
 
 test('debounces typing and keeps the newest search when an older response is delayed', async ({ page }) => {

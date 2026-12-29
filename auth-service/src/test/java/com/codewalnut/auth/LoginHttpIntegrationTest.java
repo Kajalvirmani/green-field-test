@@ -64,7 +64,8 @@ class LoginHttpIntegrationTest {
                 .content("""
                     {"username":" ","password":"ViewerDemo123!"}
                     """))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Invalid or missing value for: username"));
     }
 
     @Test

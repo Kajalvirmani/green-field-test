@@ -1,3 +1,7 @@
 package com.codewalnut.catalog;
 
-public record VisibilityRequest(Boolean active) {}
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+
+public record VisibilityRequest(
+    @JsonDeserialize(using = StrictBooleanDeserializer.class) Boolean active
+) {}

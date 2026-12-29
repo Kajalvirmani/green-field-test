@@ -20,6 +20,14 @@ Work proceeded from the API contract and A1–A10 acceptance checks:
 
 No private chat transcripts or credentials are included here.
 
+## Repair challenge record
+
+An independent review proposed a compact component and strict API-error handling.
+One proposal was revised instead of accepted: the UI should retain the previous
+result and keep paging controls mounted while a debounced request loads, rather
+than clearing the entire result and moving keyboard focus. The revised behavior
+was implemented in `App.jsx` and `components/CatalogResults.jsx`.
+
 ## Decision / trade-off log
 
 | Decision | Alternative | Why | Risk / mitigation |
@@ -32,7 +40,7 @@ No private chat transcripts or credentials are included here.
 
 ## Test and performance evidence
 
-- `mvn test`: build succeeded; 6 unit tests passed and 8 Testcontainers HTTP/Mongo tests were skipped because Testcontainers could not detect a working Docker API in this runner.
+- `mvn test`: build succeeded; 8 unit tests passed and 8 Testcontainers HTTP/Mongo tests were skipped because Testcontainers could not detect a working Docker API in this runner.
 - `npm run build`: passed with Vite 6.3.5.
 - Playwright: journeys are present in `frontend/e2e/catalog.spec.js`; the requested run was not completed.
 - After index deployment, catalog health returned HTTP 200. Live Mongo showed 50,007 products and the expected `_id_`, `active_nameKey_id`, and `active_category_nameKey_id` indexes.

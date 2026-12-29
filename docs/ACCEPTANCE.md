@@ -19,7 +19,7 @@ executed here; **Partial** means only some expected evidence is verified.
 
 ## Test execution notes
 
-- `mvn test`: build succeeded; 6 unit tests passed. Eight Testcontainers tests
+- `mvn test`: build succeeded; 8 unit tests passed. Eight Testcontainers tests
   were skipped because the Maven runner could not detect a working Docker API.
 - `npm run build`: passed.
 - `npm run test:e2e`: not run in this session. The suite is configured to start
